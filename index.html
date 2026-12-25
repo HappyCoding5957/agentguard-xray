@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>AgentGuard Token X-Ray — Free Local JSONL Analyzer for Claude Code &amp; Cursor</title>
+  <meta name="description" content="Drop any Claude Code, Cursor, or agent .jsonl transcript into your browser (100% local, zero upload). Catch sausage-slicing file loops, >20KB tool dumps, and quadratic token waste in 1 second." />
+  <meta property="og:title" content="AgentGuard Token X-Ray — Free Local JSONL Bloat Analyzer" />
+  <meta property="og:description" content="Runs 100% client-side in your browser. Zero upload, zero telemetry. Spot repeated file-slice loops and wasted LLM tokens instantly." />
+  <meta property="og:type" content="website" />
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #111827;
+      --panel-2: #161f33;
+      --border: #253047;
+      --text: #e6edf7;
+      --muted: #8fa0bc;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #f43f5e;
+      --cyan: #38bdf8;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.55;
+      overflow-x: hidden;
+    }
+    a { color: var(--cyan); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .wrap { max-width: 1020px; margin: 0 auto; padding: 0 18px 64px; }
+    header {
+      border-bottom: 1px solid var(--border);
+      background: rgba(11, 15, 23, 0.92);
+      position: sticky; top: 0; z-index: 20;
+      backdrop-filter: blur(8px);
+    }
+    .nav {
+      max-width: 1020px; margin: 0 auto; padding: 12px 18px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 1rem; letter-spacing: -0.01em; }
+    .brand-mark {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 26px; height: 26px; border-radius: 7px;
+      background: #132a1d; border: 1px solid #22c55e; color: var(--green);
+      font-family: var(--mono); font-size: 0.8rem; font-weight: 900;
+    }
+    .privacy-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-family: var(--mono); font-size: 0.76rem; color: var(--green);
+      border: 1px solid rgba(34, 197, 94, 0.35); background: rgba(34, 197, 94, 0.08);
+      padding: 4px 10px; border-radius: 999px;
+    }
+    .hero { padding: 34px 0 18px; }
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(1.65rem, 3.6vw, 2.5rem);
+      line-height: 1.15; letter-spacing: -0.025em;
+    }
+    h1 span { color: var(--green); }
+    .lead { color: var(--muted); font-size: 1.02rem; max-width: 68ch; margin: 0 0 20px; }
+    .drop-card {
+      background: var(--panel);
+      border: 2px dashed var(--border);
+      border-radius: 14px;
+      padding: 26px 20px;
+      text-align: center;
+      transition: border-color .15s ease, background .15s ease;
+    }
+    .drop-card.drag { border-color: var(--green); background: rgba(34, 197, 94, 0.06); }
+    .drop-title { font-weight: 700; font-size: 1.05rem; margin-bottom: 6px; }
+    .drop-sub { color: var(--muted); font-size: 0.86rem; margin-bottom: 16px; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; align-items: center; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 10px 16px; border-radius: 9px; font-weight: 700; font-size: 0.9rem;
+      border: 1px solid var(--border); background: var(--panel-2); color: var(--text);
+      cursor: pointer; text-decoration: none;
+    }
+    .btn:hover { border-color: var(--cyan); text-decoration: none; }
+    .btn-primary { background: var(--green); color: #05160a; border-color: var(--green); }
+    .btn-primary:hover { filter: brightness(1.06); border-color: var(--green); }
+    .controls {
+      margin-top: 14px; display: flex; flex-wrap: wrap; gap: 14px; align-items: center;
+      justify-content: center; font-size: 0.84rem; color: var(--muted);
+    }
+    .controls label { display: inline-flex; align-items: center; gap: 6px; }
+    .controls input {
+      width: 72px; padding: 5px 8px; border-radius: 6px;
+      border: 1px solid var(--border); background: var(--bg); color: var(--text);
+      font-family: var(--mono); font-size: 0.84rem;
+    }
+    .chip {
+      padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--muted); font-family: var(--mono);
+      font-size: 0.76rem; cursor: pointer;
+    }
+    .chip:hover { color: var(--text); border-color: var(--cyan); }
+    #results { margin-top: 22px; display: none; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 12px; margin-bottom: 16px; }
+    .kpi {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 11px;
+      padding: 14px;
+    }
+    .kpi .lbl { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi .val { font-family: var(--mono); font-size: 1.45rem; font-weight: 800; margin-top: 4px; }
+    .kpi.warn .val { color: var(--amber); }
+    .kpi.bad .val { color: var(--red); }
+    .kpi.good .val { color: var(--green); }
+    .warn-box {
+      background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.35);
+      border-radius: 10px; padding: 12px 14px; margin-bottom: 16px; font-size: 0.88rem;
+    }
+    .warn-box ul { margin: 6px 0 0; padding-left: 18px; }
+    .panel {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px; margin-bottom: 14px;
+    }
+    .panel h3 { margin: 0 0 10px; font-size: 0.98rem; font-family: var(--mono); color: var(--cyan); }
+    table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 0.82rem; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; word-break: break-all; }
+    th { color: var(--muted); font-weight: 600; }
+    .empty { color: var(--muted); font-size: 0.86rem; }
+    .method-note {
+      margin-top: 26px; background: var(--panel); border: 1px solid var(--border);
+      border-radius: 12px; padding: 18px;
+    }
+    .method-note h2 { margin: 0 0 8px; font-size: 1.15rem; }
+    pre {
+      background: #070a10; border: 1px solid var(--border); border-radius: 9px;
+      padding: 12px 14px; overflow-x: auto; font-family: var(--mono); font-size: 0.8rem; color: #cbd5e1;
+      margin: 10px 0 0;
+    }
+    .upsell {
+      margin-top: 28px;
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      background: linear-gradient(180deg, rgba(20, 48, 34, 0.35), rgba(17, 24, 39, 0.95));
+      border-radius: 14px; padding: 22px;
+      display: grid; grid-template-columns: 1.35fr 0.65fr; gap: 18px; align-items: center;
+    }
+    @media (max-width: 720px) { .upsell { grid-template-columns: 1fr; } }
+    .upsell h2 { margin: 0 0 8px; font-size: 1.28rem; }
+    .upsell ul { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 0.9rem; }
+    .price-box {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 12px;
+      padding: 18px; text-align: center;
+    }
+    .price-big { font-family: var(--mono); font-size: 2rem; font-weight: 900; color: var(--green); }
+    .price-sub { font-size: 0.8rem; color: var(--muted); margin: 4px 0 14px; }
+    .footer {
+      margin-top: 38px; padding-top: 16px; border-top: 1px solid var(--border);
+      font-size: 0.8rem; color: var(--muted); text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="nav">
+      <div class="brand">
+        <span class="brand-mark">&gt;_</span>
+        <span>AgentGuard <span style="color:var(--muted);font-weight:500;">by HappyCoding5957</span></span>
+      </div>
+      <div class="privacy-pill">● 100% LOCAL &bull; ZERO UPLOAD &bull; NO TELEMETRY</div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <h1>X-Ray Your AI Coding Agent&apos;s <span>Token Waste</span> in 1 Second</h1>
+      <p class="lead">
+        Drop any Claude Code, Cursor, or generic agent <code>.jsonl</code> transcript below. Everything executes in your browser memory &mdash; no servers, no API keys, no account required.
+      </p>
+
+      <div class="drop-card" id="dropZone">
+        <div class="drop-title">Drop a <code>.jsonl</code> session log here</div>
+        <div class="drop-sub">Typical path: <code>~/.claude/projects/&lt;project&gt;/*.jsonl</code> (zero bytes leave your device)</div>
+        <div class="btn-row">
+          <label class="btn btn-primary" for="fileInput">Choose .jsonl File</label>
+          <input id="fileInput" type="file" accept=".jsonl,.txt,.log,application/json" style="display:none;" />
+          <button class="btn" id="sampleBtn" type="button">Load Realistic Waste Sample</button>
+          <button class="btn" id="clearBtn" type="button" style="display:none;">Clear</button>
+        </div>
+        <div class="controls">
+          <label>Input $/1M tokens:
+            <input id="priceInput" type="number" step="0.5" min="0.1" value="3.0" />
+          </label>
+          <button class="chip" type="button" onclick="setPrice(3)">$3 (Sonnet)</button>
+          <button class="chip" type="button" onclick="setPrice(5)">$5</button>
+          <button class="chip" type="button" onclick="setPrice(15)">$15 (Opus)</button>
+          <label>Slice threshold:
+            <input id="sliceInput" type="number" step="1" min="2" value="3" />
+          </label>
+          <label>Oversize KB:
+            <input id="kbInput" type="number" step="5" min="5" value="20" />
+          </label>
+        </div>
+      </div>
+
+      <div id="results">
+        <div class="kpis">
+          <div class="kpi"><div class="lbl">Source</div><div class="val" id="kFile" style="font-size:0.95rem;word-break:break-all;">-</div></div>
+          <div class="kpi"><div class="lbl">Turns / Calls</div><div class="val" id="kTurns">0 / 0</div></div>
+          <div class="kpi"><div class="lbl">Approx Tokens</div><div class="val" id="kTok">0</div></div>
+          <div class="kpi warn"><div class="lbl">Sliced Files</div><div class="val" id="kSliced">0</div></div>
+          <div class="kpi bad"><div class="lbl">Oversize (&gt;=KB)</div><div class="val" id="kOver">0</div></div>
+          <div class="kpi bad"><div class="lbl">Est. Waste (USD)</div><div class="val" id="kWaste">$0.00</div></div>
+        </div>
+
+        <div class="warn-box" id="warnBox" style="display:none;">
+          <strong>Detected Cost Leaks:</strong>
+          <ul id="warnList"></ul>
+        </div>
+
+        <div class="panel">
+          <h3>// Repeated File-Slice Loops (Sausage-Slicing)</h3>
+          <div id="sliceTableWrap"></div>
+        </div>
+
+        <div class="panel">
+          <h3>// Oversized Tool Outputs (Quadratic Context Bloat)</h3>
+          <div id="overTableWrap"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="method-note">
+      <h2>How the Heuristic Works (Open Formula &mdash; Audit It Yourself)</h2>
+      <p style="color:var(--muted);font-size:0.9rem;margin:0;">
+        This page runs the exact same zero-dependency detection logic as our local Python <code>agentguard budget-check</code> CLI:
+      </p>
+      <pre>approx_tokens = max(1, cumulative_chars / 4)
+sliced_files  = file paths read &gt;= slice_threshold times (read / read_file / view_file)
+oversized     = tool_result or event lines &gt;= oversize_bytes (default 20 KB)
+waste_chars   = sum(oversized_bytes) * max(1, turns // 3)
+              + sum((count - 1) * 4000 for sliced) * max(1, turns // 4)
+waste_usd     = (waste_chars / 4) / 1_000_000 * price_per_million_input</pre>
+      <p style="color:var(--muted);font-size:0.84rem;margin:10px 0 0;">
+        Tip: You can verify zero network uploads yourself by opening DevTools &rarr; Network tab before dropping any file.
+      </p>
+    </section>
+
+    <section class="upsell">
+      <div>
+        <span class="privacy-pill" style="margin-bottom:8px;">OPTIONAL OFFLINE CLI + HOOK KIT</span>
+        <h2>Want to Block Token Waste, Leaked Secrets &amp; Fake Fixes Automatically?</h2>
+        <p style="color:var(--muted);font-size:0.92rem;margin:0;">
+          If you want plug-and-play enforcement inside your terminal &amp; repo (instead of checking transcripts manually), grab the offline <strong>AgentGuard Pro Kit</strong>:
+        </p>
+        <ul>
+          <li><code>agentguard budget-check session.jsonl</code> &mdash; CLI transcript X-ray</li>
+          <li><code>agentguard scan-secrets --staged</code> &mdash; blocks API keys, tokens &amp; DB URIs pre-commit</li>
+          <li><code>agentguard verify-gate .</code> &mdash; flags <code>except: pass</code>, skipped tests &amp; temp hacks</li>
+          <li>Drop-in templates for <strong>Claude Code hooks</strong>, <strong>Cursor <code>.mdc</code></strong> &amp; <strong>Git pre-commit</strong></li>
+          <li>Pure Python stdlib (zero dependencies, zero telemetry, MIT-friendly internal use)</li>
+        </ul>
+      </div>
+      <div class="price-box">
+        <div style="font-size:0.78rem;color:var(--muted);font-weight:700;letter-spacing:0.05em;">ONE-TIME OFFLINE KIT</div>
+        <div class="price-big">$19</div>
+        <div class="price-sub">Instant ZIP download &bull; No subscription</div>
+        <a class="btn btn-primary" style="width:100%;" href="https://happylabs4.gumroad.com/l/llrtb?wanted=true" target="_blank" rel="noopener">Get AgentGuard Kit ($19) &rarr;</a>
+        <div style="margin-top:10px;font-size:0.76rem;color:var(--muted);">
+          Checkout via Gumroad (MoR) &bull; Questions: <a href="mailto:happycodinglabs@gmail.com">happycodinglabs@gmail.com</a>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      AgentGuard Token X-Ray &bull; Built by <strong>HappyCoding5957</strong> &bull;
+      100% browser-local execution &bull; No cookies, no trackers, no server uploads.
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      let lastText = '';
+      let lastName = '';
+
+      const dropZone = document.getElementById('dropZone');
+      const fileInput = document.getElementById('fileInput');
+      const sampleBtn = document.getElementById('sampleBtn');
+      const clearBtn = document.getElementById('clearBtn');
+      const priceInput = document.getElementById('priceInput');
+      const sliceInput = document.getElementById('sliceInput');
+      const kbInput = document.getElementById('kbInput');
+      const resultsEl = document.getElementById('results');
+
+      window.setPrice = function (p) {
+        priceInput.value = String(p);
+        if (lastText) runAnalyze(lastText, lastName);
+      };
+
+      function buildSampleJsonl() {
+        const lines = [];
+        lines.push(JSON.stringify({ role: 'user', content: 'Debug why invoice sync fails and fix the pricing query.' }));
+        for (let i = 1; i <= 5; i++) {
+          lines.push(JSON.stringify({
+            role: 'assistant',
+            message: {
+              content: [{
+                type: 'tool_use',
+                name: 'read_file',
+                input: { file_path: 'src/billing/invoice_sync.py', start_line: (i - 1) * 100 + 1, end_line: i * 100 }
+              }]
+            }
+          }));
+          lines.push(JSON.stringify({
+            role: 'user',
+            message: { content: [{ type: 'tool_result', content: 'x'.repeat(2200) }] }
+          }));
+        }
+        // Oversized raw pytest / build log dump (>42KB)
+        lines.push(JSON.stringify({
+          role: 'user',
+          message: { content: [{ type: 'tool_result', content: 'FAIL test_sync.py::test_tax_edge_case\n' + 'E   AssertionError: expected 105.0 got 104.9\n'.repeat(1050) }] }
+        }));
+        for (let i = 1; i <= 4; i++) {
+          lines.push(JSON.stringify({
+            role: 'assistant',
+            message: {
+              content: [{
+                type: 'tool_use',
+                name: 'read_file',
+                input: { path: 'src/api/pricing_engine.ts', start: (i - 1) * 80 + 1, end: i * 80 }
+              }]
+            }
+          }));
+          lines.push(JSON.stringify({ role: 'user', content: 'continue checking edge cases' }));
+        }
+        lines.push(JSON.stringify({
+          role: 'user',
+          message: { content: [{ type: 'tool_result', content: 'INFO db_dump row '.repeat(1800) }] }
+        }));
+        for (let i = 0; i < 6; i++) {
+          lines.push(JSON.stringify({ role: 'assistant', content: 'Refining patch iteration ' + (i + 1) }));
+          lines.push(JSON.stringify({ role: 'user', content: 'Run tests again' }));
+        }
+        return lines.join('\n');
+      }
+
+      function esc(s) {
+        return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+
+      function runAnalyze(text, fileName) {
+        lastText = text;
+        lastName = fileName;
+        const sliceThreshold = Math.max(2, parseInt(sliceInput.value || '3', 10));
+        const oversizeBytes = Math.max(1000, parseFloat(kbInput.value || '20') * 1000);
+        const pricePerM = Math.max(0.01, parseFloat(priceInput.value || '3.0'));
+
+        const readCounts = Object.create(null);
+        const oversized = [];
+        let turns = 0;
+        let toolCalls = 0;
+        let cumulativeChars = 0;
+        let badLines = 0;
+
+        const enc = new TextEncoder();
+        const rows = text.split(/\r?\n/);
+
+        for (let i = 0; i < rows.length; i++) {
+          const raw = rows[i];
+          if (!raw.trim()) continue;
+          let obj;
+          try {
+            obj = JSON.parse(raw);
+          } catch (_) {
+            badLines++;
+            continue;
+          }
+          const lineno = i + 1;
+          const role = String(obj.role || obj.type || '').toLowerCase();
+          const msg = (obj.message && typeof obj.message === 'object') ? obj.message : obj;
+          const content = msg.content;
+          const sizeB = enc.encode(raw).length;
+
+          if (role === 'assistant' || role === 'planner_response' || role === 'user' || role === 'user_input') {
+            turns++;
+          }
+          cumulativeChars += raw.length;
+
+          const items = Array.isArray(content) ? content : [obj];
+          for (const it of items) {
+            if (!it || typeof it !== 'object') continue;
+            const itype = String(it.type || '').toLowerCase();
+            const name = String(it.name || it.tool || '').toLowerCase();
+            if (itype === 'tool_use' || name === 'read' || name === 'read_file' || name === 'view_file') {
+              toolCalls++;
+              const inp = it.input || it.arguments || {};
+              if (inp && typeof inp === 'object') {
+                const fp = inp.file_path || inp.path || inp.Path || '';
+                if (fp && (name === 'read' || name === 'read_file' || name === 'view_file' || name === '')) {
+                  readCounts[fp] = (readCounts[fp] || 0) + 1;
+                }
+              }
+            } else if (itype === 'tool_result') {
+              const resTxt = it.content;
+              const resStr = (typeof resTxt === 'string') ? resTxt : JSON.stringify(resTxt || '');
+              const resLen = enc.encode(resStr).length;
+              if (resLen >= oversizeBytes) {
+                oversized.push({ line: lineno, bytes: resLen });
+              }
+            }
+          }
+          if (sizeB >= oversizeBytes && !oversized.some(x => x.line === lineno)) {
+            oversized.push({ line: lineno, bytes: sizeB });
+          }
+        }
+
+        const sliced = Object.entries(readCounts)
+          .filter(([, cnt]) => cnt >= sliceThreshold)
+          .sort((a, b) => b[1] - a[1]);
+
+        const approxTokens = Math.max(1, Math.floor(cumulativeChars / 4));
+        const wasteChars =
+          oversized.reduce((acc, x) => acc + x.bytes, 0) * Math.max(1, Math.floor(turns / 3)) +
+          sliced.reduce((acc, [, cnt]) => acc + (cnt - 1) * 4000, 0) * Math.max(1, Math.floor(turns / 4));
+        const wasteUsd = ((wasteChars / 4.0) / 1_000_000.0) * pricePerM;
+
+        const warnings = [];
+        if (sliced.length) {
+          warnings.push(`Sausage-slicing detected on ${sliced.length} file(s) (>= ${sliceThreshold} reads each). Read complete symbols/files in one pass.`);
+        }
+        if (oversized.length) {
+          warnings.push(`${oversized.length} oversized tool output(s) (>= ${Math.round(oversizeBytes / 1000)} KB). Filter or aggregate inside scripts before printing.`);
+        }
+        if (approxTokens >= 100_000) {
+          warnings.push(`Session context reached ~${approxTokens.toLocaleString()} tokens; compact or split phase to avoid quadratic input cost.`);
+        }
+        if (badLines > 0) {
+          warnings.push(`Skipped ${badLines} non-JSON line(s).`);
+        }
+
+        document.getElementById('kFile').textContent = fileName;
+        document.getElementById('kTurns').textContent = `${turns} / ${toolCalls}`;
+        document.getElementById('kTok').textContent = approxTokens.toLocaleString();
+        document.getElementById('kSliced').textContent = String(sliced.length);
+        document.getElementById('kOver').textContent = String(oversized.length);
+        document.getElementById('kWaste').textContent = `$${wasteUsd.toFixed(2)}`;
+
+        const warnBox = document.getElementById('warnBox');
+        const warnList = document.getElementById('warnList');
+        if (warnings.length) {
+          warnBox.style.display = 'block';
+          warnList.innerHTML = warnings.map(w => `<li>${esc(w)}</li>`).join('');
+        } else {
+          warnBox.style.display = 'none';
+        }
+
+        document.getElementById('sliceTableWrap').innerHTML = sliced.length
+          ? `<table><thead><tr><th>File Path</th><th>Read Count</th><th>Fix</th></tr></thead><tbody>` +
+            sliced.map(([fp, cnt]) => `<tr><td>${esc(fp)}</td><td style="color:var(--amber);font-weight:700;">${cnt}x</td><td>Read full symbol or file once</td></tr>`).join('') +
+            `</tbody></table>`
+          : `<div class="empty">No repeated file-slice loops found at threshold &gt;= ${sliceThreshold}.</div>`;
+
+        document.getElementById('overTableWrap').innerHTML = oversized.length
+          ? `<table><thead><tr><th>JSONL Line</th><th>Size</th><th>Fix</th></tr></thead><tbody>` +
+            oversized.map(x => `<tr><td>#${x.line}</td><td style="color:var(--red);font-weight:700;">${(x.bytes / 1000).toFixed(1)} KB</td><td>Pipe output through summary/filter</td></tr>`).join('') +
+            `</tbody></table>`
+          : `<div class="empty">No oversized outputs &gt;= ${Math.round(oversizeBytes / 1000)} KB detected.</div>`;
+
+        resultsEl.style.display = 'block';
+        clearBtn.style.display = 'inline-flex';
+      }
+
+      function handleFile(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => runAnalyze(String(reader.result || ''), file.name);
+        reader.readAsText(file);
+      }
+
+      fileInput.addEventListener('change', e => handleFile(e.target.files[0]));
+      sampleBtn.addEventListener('click', () => runAnalyze(buildSampleJsonl(), 'sample_claude_session.jsonl'));
+      clearBtn.addEventListener('click', () => {
+        lastText = '';
+        resultsEl.style.display = 'none';
+        clearBtn.style.display = 'none';
+        fileInput.value = '';
+      });
+      [priceInput, sliceInput, kbInput].forEach(el => {
+        el.addEventListener('change', () => { if (lastText) runAnalyze(lastText, lastName); });
+      });
+
+      ['dragenter', 'dragover'].forEach(ev => {
+        dropZone.addEventListener(ev, e => { e.preventDefault(); dropZone.classList.add('drag'); });
+      });
+      ['dragleave', 'drop'].forEach(ev => {
+        dropZone.addEventListener(ev, e => { e.preventDefault(); dropZone.classList.remove('drag'); });
+      });
+      dropZone.addEventListener('drop', e => {
+        const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f) handleFile(f);
+      });
+    })();
+  </script>
+</body>
+</html>
